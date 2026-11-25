@@ -7,7 +7,7 @@
 - **Dossier Completeness:**
   - Work has been done on dossier completeness. Most of the domain operations have been implemented.
   - **Remark from Heleen:**
-    - Documents must follow the ISO 9002 naming conventions. However, the client provides different names, which must be preserved as the actual filenames.
+    - Documents must follow the ISO 9002 naming conventions. However, the client provides different names, which must be preserved as the actual filenames. The child node should contain the ISO 9002 naming, the file node the original name.
     - This can be handled during import by adding `structure_child` nodes with the correct ISO 9002 names, linked to the files already included in the ZIP archive.
   - Even without a dedicated UI for dossier completeness, we can configure completeness through Excel import and already generate the report.
 
