@@ -79,6 +79,15 @@ The `id` is the unique node key. A token is one node. The stem is the token the 
 
 When `openNextIteration` copies a node, the new token is the stem, `@`, and the sequence of the iteration the node is copied into. `REQ2025-028-001` copied into iteration 2 is `REQ2025-028-001@2`. A later copy uses the same stem, so the iteration 3 node is `REQ2025-028-001@3`. The frozen node keeps the token it had. A child is copied the same way: its own token, then `@` and that sequence.
 
+```mermaid
+flowchart LR
+  A["Iteration 1, closed<br/>REQ2025-028-001"]
+  B["Iteration 2, closed<br/>REQ2025-028-001@2"]
+  C["Iteration 3, open<br/>REQ2025-028-001@3"]
+  C -->|SUPERSEDES| B
+  B -->|SUPERSEDES| A
+```
+
 `SUPERSEDES` runs from the new node to the node it was copied from. Walking it reaches the earlier nodes of that stem. A stack has that link on its root and on each copied child.
 
 A structure or a list is a stack. `CONTAINS` points at the root. Children belong through `HAS_CHILD`, and a child points at an item through `HAS_LINK`. The position is the `child` property.
@@ -137,7 +146,6 @@ Until `openNextIteration` has finished, the project still has the previous itera
 | For a structure or list, a copy of each child | The children, and their links, left as they were |
 | `CONTAINS` from the new iteration | `CONTAINS` from the closed iteration, already there |
 
-
 An item that is not in the input keeps its node and its edges. A requirement covered by a carried test case is carried with that test case.
 
 ### File bytes
@@ -145,6 +153,18 @@ An item that is not in the input keeps its node and its edges. A requirement cov
 Carrying a file forward does not copy its bytes. The closed iteration keeps the file node. The open iteration gets a new file node, and both nodes point at the same stored bytes. Opening the next iteration therefore still shows the file as it was.
 
 `updateFile` in the open iteration stores a new set of bytes and points only the new file node at them. The file node in the closed iteration keeps pointing at the previous bytes.
+
+```mermaid
+flowchart TB
+  subgraph replaced["When the open file is replaced"]
+    Closed2["Closed file"] --> Previous["Previous bytes"]
+    Open2["Open file"] --> Fresh["New bytes"]
+  end
+  subgraph opened["When the iteration opens"]
+    Closed1["Closed file"] --> Bytes["Same stored bytes"]
+    Open1["Open file"] --> Bytes
+  end
+```
 
 The bytes themselves must be stored so that a later upload cannot overwrite them in place. If both nodes held one shared location, such as one SharePoint URL that the next upload replaces, the closed iteration would show the new file too. How the SharePoint document follows this rule is in [SharePoint](#sharepoint).
 
@@ -154,7 +174,50 @@ A carried structure keeps its root, children, and `HAS_LINK`s in the closed iter
 
 A `HAS_LINK` on a new structure child points at the new target when that target was carried. When the target was left behind, the new child has no link and the working slot is empty. The frozen child still links the item that stayed.
 
+```mermaid
+flowchart LR
+  subgraph dossier1["Iteration 1, closed"]
+    D1["STR2025-028-001"]
+    P1[Plans]
+    H1[Photos]
+    F1["FIL2025-028-001"]
+    F2["FIL2025-028-002"]
+    D1 -->|HAS_CHILD| P1
+    D1 -->|HAS_CHILD| H1
+    P1 -->|HAS_LINK| F1
+    H1 -->|HAS_LINK| F2
+  end
+  subgraph dossier2["Iteration 2, open"]
+    D2["STR2025-028-001@2"]
+    P2[Plans]
+    H2["Photos, empty slot"]
+    F3["FIL2025-028-001@2"]
+    D2 -->|HAS_CHILD| P2
+    D2 -->|HAS_CHILD| H2
+    P2 -->|HAS_LINK| F3
+  end
+  D2 -->|SUPERSEDES| D1
+```
+
 A carried list copies its root and its entries the same way: new `id`, the stem with `@` and the sequence, same `child` path, name and `meta` copied. A `HAS_LINK` on a new entry points at the new target when that target was carried. When the target was left behind, that entry is absent from the new list. The frozen entry stays. A list a test run or a report reaches is not copied, so its links stay on the test case `id` in the closed iteration.
+
+
+```mermaid
+flowchart LR
+  subgraph list1["Iteration 1, closed"]
+    L1["LST2025-028-001"]
+    R1["REQ2025-028-001"]
+    R2["REQ2025-028-002"]
+    L1 -->|HAS_LINK| R1
+    L1 -->|HAS_LINK| R2
+  end
+  subgraph list2["Iteration 2, open"]
+    L2["LST2025-028-001@2"]
+    R3["REQ2025-028-001@2"]
+    L2 -->|HAS_LINK| R3
+  end
+  L2 -->|SUPERSEDES| L1
+```
 
 ### Relations
 
@@ -315,10 +378,12 @@ In the case all the nodes, including nodes iteration, previous version of nodes,
   - The import is treated as an overwrite of the complete version, including iterations. This means one could for example also create new iterations in the import, overwrite closed nodes from previous iterations, ... .
   - The import only updates according to the invariants described in this document, thus not overwriting closed nodes. it is however still possible to overwrite nodes in the open iteration, create new iterations, ... .
 
-### Recomended approach
+### Recommended approach
 
 - The export is an export of a particular iteration. On import, the invariants described in this document are applied. The matching of tokens is on the complete token, not just on the stem.
+  -> Chosen approach. However make a difference between backup and restore and import export.
 - If necessary, it could be possible to export a complete project, including all it's iterations. On import, the invariants described in this document are applied. The matching of tokens is on the complete token, not just the stem.
+- Hybride: Nodes from an old iteration may overwrite the nodes from the open iteration, as long as the node did not change since the export.
 
 ## User stories
 
