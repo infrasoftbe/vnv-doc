@@ -214,6 +214,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG01 – Create a question from an item
 
+**Issue:** [#194](https://github.com/infrasoftbe/vnv-platform/issues/194)
+
 **As a** verifier
 **I want** to create a question from a test case execution, a test case, a requirement, or a file
 **so that** the client receives the finding with the item it comes from.
@@ -231,6 +233,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG02 – A decision closes the question
+
+**Issue:** [#197](https://github.com/infrasoftbe/vnv-platform/issues/197)
 
 **As a** client
 **I want** my decision to close the question it answers
@@ -252,6 +256,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG10 – Create an action from an item
 
+**Issue:** [#200](https://github.com/infrasoftbe/vnv-platform/issues/200)
+
 **As a** verifier
 **I want** to create an action from a test case execution, a test case, a requirement, or a file
 **so that** the client receives the actions taken with the item it comes from.
@@ -269,6 +275,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG11 – Create a risk from an item
+
+**Issue:** [#203](https://github.com/infrasoftbe/vnv-platform/issues/203)
 
 **As a** verifier
 **I want** to create a risk from a test case execution, a test case, a requirement, or a file
@@ -288,6 +296,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG12 – A decision closes the risk
 
+**Issue:** [#206](https://github.com/infrasoftbe/vnv-platform/issues/206)
+
 **As a** client
 **I want** my decision to close the risk it answers
 **so that** the risk closes together with the register that records what was decided or done.
@@ -303,6 +313,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG13 – Create a log from an item
+
+**Issue:** [#208](https://github.com/infrasoftbe/vnv-platform/issues/208)
 
 **As a** verifier
 **I want** to create a log from a test case execution, a test case, a requirement, or a file
@@ -322,6 +334,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG14 – A decision follows the log
 
+**Issue:** [#211](https://github.com/infrasoftbe/vnv-platform/issues/211)
+
 **As a** client
 **I want** my decision to follow the log it answers
 **so that** what was decided is read together with the entry.
@@ -337,6 +351,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG15 – Create an invoice on the project
+
+**Issue:** [#213](https://github.com/infrasoftbe/vnv-platform/issues/213)
 
 **As a** client
 **I want** to create an invoice on the project
@@ -354,6 +370,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG16 – A decision closes the invoice
+
+**Issue:** [#216](https://github.com/infrasoftbe/vnv-platform/issues/216)
 
 **As a** client
 **I want** my decision to close the invoice
@@ -373,6 +391,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG17 – Create a vorderstaat on the project
 
+**Issue:** [#219](https://github.com/infrasoftbe/vnv-platform/issues/219)
+
 **As a** client
 **I want** to create a `vorderstaat` on the project
 **so that** it can be approved.
@@ -390,6 +410,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG18 – A decision closes the vorderstaat
 
+**Issue:** [#222](https://github.com/infrasoftbe/vnv-platform/issues/222)
+
 **As a** client
 **I want** my decision to close the `vorderstaat`
 **so that** the progress statement closes together with the registers associated with it.
@@ -406,6 +428,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG19 – An action follows a decision
 
+**Issue:** [#225](https://github.com/infrasoftbe/vnv-platform/issues/225)
+
 **As a** client
 **I want** to record what was done after a decision
 **so that** the work stays open until it is done, and the decision stays closed.
@@ -420,6 +444,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG03 – Read the chain of registers of an item
+
+**Issue:** [#227](https://github.com/infrasoftbe/vnv-platform/issues/227)
 
 **As a** client
 **I want** to open an item of any type and see the registers linked to it, and follow the token of the item
@@ -438,6 +464,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG04 – The registers report shows the item and the followed register
 
+**Issue:** [#230](https://github.com/infrasoftbe/vnv-platform/issues/230)
+
 **As a** client
 **I want** the registers report to show the item a register is for and the register it follows
 **so that** a question can be read together with the item it was raised from, and a decision together with the question it answers.
@@ -451,6 +479,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG05 – The verification and validation reports show the registers
+
+**Issue:** [#232](https://github.com/infrasoftbe/vnv-platform/issues/232)
 
 **As a** client
 **I want** the verification report and the validation report to show the registers created from a test case execution
@@ -466,6 +496,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG06 – Buttons to create a register
+
+**Issue:** [#234](https://github.com/infrasoftbe/vnv-platform/issues/234)
 
 **As a** verifier
 **I want** the buttons to create a register on the project, on an item, or on a register
@@ -489,6 +521,8 @@ The client uses a register web component on the project site. It calls the same 
 
 ### US-REG07 – The existing sync writes the Registers list
 
+**Issue:** [#237](https://github.com/infrasoftbe/vnv-platform/issues/237)
+
 **As a** client
 **I want** the project site to show the registers
 **so that** a question raised on a failed execution is on the site.
@@ -506,6 +540,8 @@ The client uses a register web component on the project site. It calls the same 
 ---
 
 ### US-REG09 – The client reacts in the register web component
+
+**Issue:** [#239](https://github.com/infrasoftbe/vnv-platform/issues/239)
 
 TODO
 
