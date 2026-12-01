@@ -9,12 +9,12 @@ weight: 127
 
 ## Need
 
-A register records something the client has to pick up: an action, a question, a risk, or a decision. Today it is created from the register form. It belongs to the project through `IS_REGISTER_FOR_PROJECT`. It does not point at the item that caused it, and it does not point at another register. `itemPath` is a text field. It is not a link.
+A register records something a stakeholder has to pick up: an action, a question, a risk, or a decision. Today it is created from the register form. It belongs to the project through `IS_REGISTER_FOR_PROJECT`. It does not point at the item that caused it, and it does not point at another register. `itemPath` is a text field. It is not a link.
 
 ### Primary use case
-When a test execution fails, the verifier raises a question for the client, with the execution attached. The client allows it or refuses it. That answer is a decision, and the decision closes the question. The same question can be raised from a test case, a requirement, or a file. A decision can also follow an invoice that is still drawn up, and approving it sets the invoice to `goedgekeurd`.
+When a test execution fails, the verifier raises a question for the client, with the execution attached. The same question can be raised from a test case, a requirement, or a file. A later register documents what was decided or what was done. Closing a register closes it together with the registers associated with it.
 
-A register belongs to the project. An iteration does not contain it. See [Iterations](iterations.md).
+A register always belongs to the project, and optionally has a relation with an item of type test case, test case execution, requirement or file.
 
 ## Domain
 
@@ -26,7 +26,7 @@ classDiagram
     token
     category
     status
-    outcome
+    assignee
   }
   class Item {
     id
@@ -38,11 +38,14 @@ classDiagram
   Register --> "*" Register : FOLLOWS
 ```
 
-`Item` is a test case execution, a test case, a requirement, or a file. `IS_REGISTER_FOR` runs from the register to the item it was created from. One register has at most one such edge.
+`Item` is a test case execution, a test case, a requirement, or a file. `IS_REGISTER_FOR` runs from the register to the item it was created from. One register has at most one such edge, to an item of the same project.
 
-`FOLLOWS` runs from the register that refers to the register it refers to. Every register can stand with no `FOLLOWS`. A `beslissing` can also follow a `vraag`, a `risico`, a `log`, a `factuur` in `opgemaakt`, or a `vorderstaat` in `opgemaakt`. An `actie` can also follow a `vraag`, a `beslissing`, a `risico`, or a `log`. Walking `FOLLOWS`, then `IS_REGISTER_FOR`, reaches the item.
+`FOLLOWS` runs from the register that is created to the one it follows. The allowed pairs are documented in [On a register](#on-a-register). Following the relation of type `FOLLOWS`, and finally the relation of type `IS_REGISTER_FOR`, reaches the item. 
 
-The `id` is the unique node key. The token is assigned at creation, with prefix `REG`. `outcome` is recorded on a `beslissing` that follows a register, and absent when the `beslissing` stands on its own. The description is the event text the registers report shows.
+- `FOLLOWS` stays in the same project, does not form a cycle, and does not point at the register itself.
+- It is possible for a register to have no `FOLLOWS` relation (as is the current behaviour).
+
+The `id` is the unique node key. The token is assigned at creation, with prefix `REG`. The description is the event text the registers report shows. On a register that follows another, that text is what was decided or what was done. `assignee` names who picks it up. A `status` is one of the values of that `category`.
 
 | Category | Meaning | Status |
 |----------|---------|--------|
@@ -55,11 +58,9 @@ The `id` is the unique node key. The token is assigned at creation, with prefix 
 | `factuur` | An invoice entry | `opgemaakt`, `goedgekeurd`, `betaald` |
 | `ongekend` | No business operation | — |
 
-Which register may be created from which subject, and which statuses that writes, is [Creations](#creations).
-
 ## Example
 
-A test case requires a double valve on the supply line. The execution fails: two single valves were installed. The client has to allow that or refuse it.
+`TCAS2025-028-014` requires a double valve on the supply line. `TCEX2025-028-021` fails: two single valves were installed.
 
 ```mermaid
 flowchart LR
@@ -70,45 +71,38 @@ flowchart LR
   DEC -->|FOLLOWS| Q
 ```
 
-`TCAS2025-028-014` is the test case. `createVraag` on the execution creates the question. `createBeslissing` creates the decision and sets the question to `dicht`. The execution keeps `Gefaald`. Opening the execution shows the question and the decision. Opening the decision shows the question and, through it, the execution.
+`createVraag` creates the question. `createBeslissing` creates the decision and closes the question. `createActie` stays `open` until it is set to `dicht`, which closes the question. The execution stays `Gefaald`.
 
-An invoice is decided directly. `REG2025-028-011` is a `factuur` in `opgemaakt`. `createBeslissing` with `goedgekeurd` creates `REG2025-028-013`, which follows the invoice, and sets the invoice to `goedgekeurd`.
+`REG2025-028-011` is a `factuur` in `opgemaakt`. `createBeslissing` follows it and closes it to `goedgekeurd`.
 
 ## Operations
 
-Each create assigns a token, writes `IS_REGISTER_FOR_PROJECT`, sets `register_dt`, and runs in one transaction. The statuses it writes are the [Creations](#creations) row. A call that row does not list is refused.
-
-| Operation | Effect |
-|-----------|--------|
-| `createVraag` | Creates a `vraag`, `open`. On the project, or `IS_REGISTER_FOR` an item. |
-| `createBeslissing` | Creates a `beslissing`, `definitief`. On the project, or `FOLLOWS` a register in [Creations](#creations). |
-| `createActie` | Creates an `actie`, `open`. On the project, `IS_REGISTER_FOR` an item, or `FOLLOWS` a register in [Creations](#creations). |
-| `createRisico` | Creates a `risico`, `open`. On the project, or `IS_REGISTER_FOR` an item. |
-| `createLog` | Creates a `log`, `afgehandeld`. On the project, or `IS_REGISTER_FOR` an item. |
-| `createFactuur` | Creates a `factuur`, `opgemaakt`, on the project. |
-| `createVorderstaat` | Creates a `vorderstaat`, `opgemaakt`, on the project. |
-
-An item in a closed iteration is accepted. The new register points at the `id` the item already has. A test execution stays on the test case `id` it was created against, as in [Iterations](iterations.md).
-
-## Reads
+Each create assigns a token, links the regiter to the project using the `IS_REGISTER_FOR_PROJECT` relation, sets `register_dt`, and runs in one transaction. Which type of register is allowed for a subject (project, item or other register) is documented in [Creation contexts](#creation-contexts).
 
 `registersForItem` lists the registers created from one item, and the registers that follow those.
 
-`registerContext` reads one register. It returns the item that register is for, the register it follows, and the registers that follow it. From a followed register it also returns that register's item.
+`registerContext` reads one register, the register it follows, and the registers that follow it. From a followed register it also returns that register's item.
 
-`registerCreations` takes one input: the project, an item, or a register.
+```mermaid
+flowchart LR
+  Item
+  Created["Register"]
+  Follower["Register"]
+  Created -->|IS_REGISTER_FOR| Item
+  Follower -->|FOLLOWS| Created
+```
 
-The output is the creates that input allows. Each entry names the operation, the category of the new register, and the status it opens with. When the input is a register and the create is a decision that follows it, the entry also lists the outcomes, and for each outcome the status written on that register. An entry has no outcomes when the new register stands on its own, and when the create is an action that follows the input.
+`registersForItem` starts at the item and returns both registers. `registerContext` starts at either register and returns the other. The item is the node `IS_REGISTER_FOR` points at.
 
-The UI needs this output to know which actions can be created from another register. It shows one button for each entry. A create the output does not list is refused.
+`registerCreations` takes the project, an item, or a register, and returns the buttons [Creation contexts](#creation-contexts) lists for that input.
 
-## Creations
+## Creation contexts
 
-`registerCreations` is called with the project, with an item, or with a register. The three calls return different buttons.
+`registerCreations` is called with a subject and returns the possible registers that can be created from that subject. A subject can be a project, an item, or a register. Each call returns different buttons used in the UI to determine which registers can be created from a certain subject.
 
 ### On the project
 
-No item and no register is open. Every register can be created here, and none of them follows another register. Creating one writes no status on any other register.
+The register is created and only linked to the project trough a relation of type `IS_REGISTER_FOR_PROJECT`.
 
 | Button | Register it creates |
 |--------|---------------------|
@@ -122,7 +116,13 @@ No item and no register is open. Every register can be created here, and none of
 
 ### On an item
 
-The item is a test case execution, a test case, a requirement, or a file. The new register points at the item with `IS_REGISTER_FOR`. The item keeps its content. These four buttons are the same on every such item.
+The item is a test case execution, a test case, a requirement, or a file. 
+
+When creating a register from an item:
+- an `IS_REGISTER_FOR_PROJECT` relation is created from the register to the current project.
+- an `IS_REGISTER_FOR` relation is created from the register to the item.
+
+These four buttons to create the appropriate registers are the same on every such item.
 
 | Button | Register it creates |
 |--------|---------------------|
@@ -133,47 +133,86 @@ The item is a test case execution, a test case, a requirement, or a file. The ne
 
 ### On a register
 
-Only a decision or an action can be created from another register. The new register `FOLLOWS` the one that is open.
+Only a decision or an action can be created from another register. 
 
-A **decision** is offered on a question, a risk, or a log, in any of their statuses, and on an invoice or a progress statement while it is `opgemaakt`. The decision is `definitief`. It requires an outcome, and that outcome is written in the same transaction.
+When creating a decision or action from another register:
+- an `IS_REGISTER_FOR_PROJECT` relation is created from the register to the current project.
+- an `FOLLOWS` relation is created from the new register to the register it is created from.
 
-| The open register | Outcome | What the outcome writes |
-|-------------------|---------|-------------------------|
-| A question | `allowed` or `refused` | The question becomes `dicht`. The item it is for keeps its content. |
-| A risk | `allowed` or `refused` | The risk becomes `dicht`. |
-| A log | `allowed` or `refused` | The log keeps `afgehandeld`. |
-| An invoice, `opgemaakt` | `goedgekeurd` | The invoice becomes `goedgekeurd`. |
-| An invoice, `opgemaakt` | `refused` | The invoice keeps `opgemaakt`. |
-| A progress statement, `opgemaakt` | `goedgekeurd` | The progress statement becomes `goedgekeurd`. |
-| A progress statement, `opgemaakt` | `refused` | The progress statement keeps `opgemaakt`. |
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "factuur opgemaakt" as factuurOpgemaakt
+  state "vorderstaat opgemaakt" as vorderstaatOpgemaakt
 
-An **action** is offered on a question, a decision, a risk, or a log. The action is `open`. The register it follows keeps its status.
+  beslissing --> vraag : FOLLOWS
+  beslissing --> risico : FOLLOWS
+  beslissing --> log : FOLLOWS
+  beslissing --> factuurOpgemaakt : FOLLOWS
+  beslissing --> vorderstaatOpgemaakt : FOLLOWS
+  actie --> vraag : FOLLOWS
+  actie --> beslissing : FOLLOWS
+  actie --> risico : FOLLOWS
+  actie --> log : FOLLOWS
+```
 
-No button is offered on an action, on an invoice that is `goedgekeurd` or `betaald`, on a progress statement that is `goedgekeurd`, or on an `ongekend` register.
+The description records what was decided or what was done.
 
-## Invariants
+Closing a register closes the register and the registers reached by walking `FOLLOWS` in either direction. Each takes the closed status of its category. The item keeps its content.
 
-- A register has exactly one `IS_REGISTER_FOR_PROJECT`.
-- A register has at most one `IS_REGISTER_FOR`, to an item of the same project.
-- `FOLLOWS` runs between two registers of the same project, does not form a cycle, and does not point at the register itself.
-- A given `status` is one of the values of that `category`.
-- A register has no `CONTAINS` from an iteration.
+| Category | Closed status |
+|----------|----------------|
+| `vraag`, `actie`, `risico` | `dicht` |
+| `log` | `afgehandeld` |
+| `beslissing` | `definitief` |
+| `factuur`, `vorderstaat` | `goedgekeurd` |
+
+- A decision is created already closed, so creating it closes the register it follows and the registers associated with that one. 
+- An action stays `open` until its status is set to `dicht`, and that close then closes the registers associated with it.
+
+No button is offered on an `actie`, on a `factuur` that is `goedgekeurd` or `betaald`, on a `vorderstaat` that is `goedgekeurd`, or on an `ongekend` register.
 
 ## Report
 
-The registers report (`REP-REGISTERS`) keeps the columns it has, and adds the link to the item and the test case execution reached from that link.
+The registers report (`REP-REGISTERS`) keeps the columns it has, and adds the item the register is for and the register it follows.
 
 | Column | What it shows |
 |--------|----------------|
 | Item | Token of the node `IS_REGISTER_FOR` points at. Empty when the register has no item. |
-| Test case execution | That token when the node is a test case execution. Otherwise each test case execution reached by walking `FOLLOWS` and then `IS_REGISTER_FOR`. |
-| Execution status | `status` of that execution. `Gefaald`, `Gepasseerd`, or `Niet uitgevoerd`. |
+| Item name | Name of that item. Empty when the item has no name, or when the register has no item. |
+| Item description | Description of that item. Empty when the item has no description, or when the register has no item. |
+| Follows | Token of the register `FOLLOWS` points at. Empty when the register follows none. |
+| Follows name | Name of that register. Empty when the register follows none. |
+| Follows status | `status` of that register. Empty when the register follows none. |
 
-In the valve example, `REG2025-028-007` and `REG2025-028-008` both show `TCEX2025-028-021` and `Gefaald`.
+The verification report and the validation report keep the columns they have. The row of a test case execution adds each register whose `IS_REGISTER_FOR` points at that execution.
+
+| Column | What it shows |
+|--------|----------------|
+| Registers | Token of each such register. Empty when the execution has none. |
+| Register name | Name of each of those registers, in the same order. Empty when the execution has none. |
+| Register status | `status` of each of those registers, in the same order. Empty when the execution has none. |
+
+## SharePoint
+
+### The existing sync
+
+The Registers list is a default list. **Create workspace** copies it from VNV to SharePoint, on the one project site.
+
+- Each register is one row, matched by the node `id`. A missing row is created. An existing row is overwritten. The SharePoint row id is stored on the node. A later **Create workspace** adds and overwrites. A register deleted in VNV leaves its row.
+- The row shows the category, the status, the description, the assignee, `itemPath`, the item the register is for, and the register it follows.
+- A status written by closing a register shows on the next sync.
+- Editing a row on the site does not start the sync and is not applied in VNV. The event bridge still only captures the event.
+
+### The client on the site
+
+The client uses a register web component on the project site. It calls the same operations as the Editor and does not write the Registers list.
+
+//TODO: Describe the web component and its calls to VNV.
 
 ## User stories
 
-### US-REG01 – Create a question from an item {#us-reg01}
+### US-REG01 – Create a question from an item
 
 **As a** verifier
 **I want** to create a question from a test case execution, a test case, a requirement, or a file
@@ -181,103 +220,295 @@ In the valve example, `REG2025-028-007` and `REG2025-028-008` both show `TCEX202
 
 **Domain:** `createVraag`, `registersForItem`
 
-**Acceptance criteria**
-
-- `createVraag` creates the question in [Creations](#creations) for that item, and the form shows the item's token, name, and, for an execution, its status.
-- The item keeps its `id`, its token, and its content, and lists the question.
-- A subject on which [Creations](#creations) does not list `createVraag`, and a node of another project, is refused.
-
----
-
-### US-REG02 – A failed execution is raised for the client {#us-reg02}
-
-**As a** verifier
-**I want** a failed test execution to become a question the client can pick up
-**so that** a deviation such as two single valves in place of a double valve waits on a client decision.
-
-**Domain:** `createVraag`
+**Mockup:** [Question](../../../static/mockups/registers/vraag.png)
 
 **Acceptance criteria**
 
-- On `TCEX2025-028-021` (`Gefaald`), `createVraag` creates `REG2025-028-007`. The description records that two single valves were installed where `TCAS2025-028-014` requires a double valve.
-- The execution keeps `Gefaald`. An execution in a closed iteration accepts the same question, and the edge points at that execution's `id`.
+- `createVraag` creates a `vraag`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, its description, and, for an execution, its status.
+- The item keeps its `id`, its token, its content, and its status, and lists the question.
+- `createVraag` on a register, and on a node of another project, is refused.
 
 ---
 
-### US-REG03 – A decision closes the question {#us-reg03}
+### US-REG02 – A decision closes the question
 
 **As a** client
 **I want** my decision to close the question it answers
-**so that** an allowed or a refused deviation is no longer waiting.
+**so that** the question closes together with the register that records what was decided or done.
+
+**Domain:** `createBeslissing`, `createActie`
+
+**Mockup:** [Decision](../../../static/mockups/registers/beslissing.png)
+
+**Acceptance criteria**
+
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `question` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the question becomes `dicht`.
+- `createActie` on that question creates an `actie`, `open`. The description records what was done. The question stays `open`.
+- Setting that action to `dicht` closes the action and the registers associated with it. The question becomes `dicht`.
+- A `FOLLOWS` that would cycle is refused.
+- `createBeslissing` with no register creates a `beslissing` on the project. It follows nothing and writes no other status.
+
+---
+
+### US-REG10 – Create an action from an item
+
+**As a** verifier
+**I want** to create an action from a test case execution, a test case, a requirement, or a file
+**so that** the client receives the actions taken with the item it comes from.
+
+**Domain:** `createActie`, `registersForItem`
+
+**Mockup:** [Action](../../../static/mockups/registers/actie.png)
+
+**Acceptance criteria**
+
+- `createActie` creates an `actie`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
+- The item keeps its `id`, its token, its content, and its status, and lists the action.
+- `createActie` on an `actie`, a `factuur`, a `vorderstaat`, an `ongekend` register, and on a node of another project, is refused.
+
+---
+
+### US-REG11 – Create a risk from an item
+
+**As a** verifier
+**I want** to create a risk from a test case execution, a test case, a requirement, or a file
+**so that** the client receives the risk with the item it comes from.
+
+**Domain:** `createRisico`, `registersForItem`
+
+**Mockup:** [Risk](../../../static/mockups/registers/risico.png)
+
+**Acceptance criteria**
+
+- `createRisico` creates a `risico`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
+- The item keeps its `id`, its token, its content, and its status, and lists the risk.
+- `createRisico` on a register, and on a node of another project, is refused.
+
+---
+
+### US-REG12 – A decision closes the risk
+
+**As a** client
+**I want** my decision to close the risk it answers
+**so that** the risk closes together with the register that records what was decided or done.
+
+**Domain:** `createBeslissing`, `createActie`
+
+**Acceptance criteria**
+
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `risk` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the risk becomes `dicht`. The item keeps its content.
+- `createActie` on that risk creates an `actie`, `open`. The description records what was done. The risk stays `open`.
+- Setting that action to `dicht` closes the action and the registers associated with it. The risk becomes `dicht`.
+
+---
+
+### US-REG13 – Create a log from an item
+
+**As a** verifier
+**I want** to create a log from a test case execution, a test case, a requirement, or a file
+**so that** the client receives the entry with the item it comes from.
+
+**Domain:** `createLog`, `registersForItem`
+
+**Mockup:** [Log](../../../static/mockups/registers/log.png)
+
+**Acceptance criteria**
+
+- `createLog` creates a `log`, `afgehandeld`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
+- The item keeps its `id`, its token, its content, and its status, and lists the log.
+- `createLog` on a register, and on a node of another project, is refused.
+
+---
+
+### US-REG14 – A decision follows the log
+
+**As a** client
+**I want** my decision to follow the log it answers
+**so that** what was decided is read together with the entry.
+
+**Domain:** `createBeslissing`, `createActie`
+
+**Acceptance criteria**
+
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `log` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The log stays `afgehandeld`.
+- `createActie` on that log creates an `actie`, `open`. The description records what was done. The log stays `afgehandeld`.
+- Setting that action to `dicht` closes the action and the registers associated with it. The log stays `afgehandeld`.
+
+---
+
+### US-REG15 – Create an invoice on the project
+
+**As a** client
+**I want** to create an invoice on the project
+**so that** it can be approved.
+
+**Domain:** `createFactuur`
+
+**Mockup:** [Invoice](../../../static/mockups/registers/factuur.png)
+
+**Acceptance criteria**
+
+- `createFactuur` creates a `factuur`, `opgemaakt`, `REG2025-028-011`. It follows nothing.
+- `createFactuur` on an item, and on a register, is refused.
+
+---
+
+### US-REG16 – A decision closes the invoice
+
+**As a** client
+**I want** my decision to close the invoice
+**so that** the invoice closes together with the registers associated with it.
+
+**Domain:** `createBeslissing`
+
+**Mockup:** [Invoice](../../../static/mockups/registers/invoice.png)
+
+**Acceptance criteria**
+
+- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the invoice becomes `goedgekeurd`.
+- No action is offered.
+- `createBeslissing` on a `factuur` that is `goedgekeurd` or `betaald` is refused.
+
+---
+
+### US-REG17 – Create a vorderstaat on the project
+
+**As a** client
+**I want** to create a `vorderstaat` on the project
+**so that** it can be approved.
+
+**Domain:** `createVorderstaat`
+
+**Mockup:** [Progress statement](../../../static/mockups/registers/vorderstaat.png)
+
+**Acceptance criteria**
+
+- `createVorderstaat` creates a `vorderstaat`, `opgemaakt`, `REGYYYY-XXX-XXX`. It follows nothing.
+- `createVorderstaat` on an item, and on a register, is refused.
+
+---
+
+### US-REG18 – A decision closes the vorderstaat
+
+**As a** client
+**I want** my decision to close the `vorderstaat`
+**so that** the progress statement closes together with the registers associated with it.
 
 **Domain:** `createBeslissing`
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REG2025-028-007` creates `REG2025-028-008` and writes the `vraag` row of [Creations](#creations), in one transaction.
-- A `beslissing` that follows a register without an outcome is refused. A `FOLLOWS` that would cycle is refused.
-- `createBeslissing` with no register creates a `beslissing` on the project. It has no `FOLLOWS` and no `outcome`, and it writes no other status.
+- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the progress statement becomes `goedgekeurd`.
+- No action is offered.
+- `createBeslissing` on a `vorderstaat` that is `goedgekeurd` is refused.
 
 ---
 
-### US-REG04 – Read the chain {#us-reg04}
+### US-REG19 – An action follows a decision
 
 **As a** client
-**I want** to open the failed execution and see the question and the decision, and to open the decision and see the execution
+**I want** to record what was done after a decision
+**so that** the work stays open until it is done, and the decision stays closed.
+
+**Domain:** `createActie`
+
+**Acceptance criteria**
+
+- `createActie` on `REGYYYY-XXX-XXX` of type `decision` creates an `actie`, `open`. The description records what was done. The decision stays `definitief`.
+- Setting that action to `dicht` closes the action and the registers associated with it. The decision stays `definitief`.
+
+---
+
+### US-REG03 – Read the chain of registers of an item
+
+**As a** client
+**I want** to open an item of any type and see the registers linked to it, and follow the token of the item
 **so that** the deviation and the answer are one chain.
 
 **Domain:** `registersForItem`, `registerContext`
 
+**Mockup:** [Execution](../../../static/mockups/registers/chain-execution.png) · [Test case](../../../static/mockups/registers/chain-testcase.png) · [Requirement](../../../static/mockups/registers/chain-requirement.png) · [File](../../../static/mockups/registers/chain-file.png)
+
 **Acceptance criteria**
 
-- `registersForItem` on the execution returns the question and the decision.
-- `registerContext` on the decision returns the question and the execution. On the question, it returns the execution and the decision.
-- A `log` with no item and no `FOLLOWS` returns empty for both.
+- Opening a test case execution, a test case, a requirement, or a file shows the registers created from that item and the registers that follow those, ordered by creation date from old to new.
+- Opening a register in that chain shows the other register.
 
 ---
 
-### US-REG05 – The registers report shows the execution {#us-reg05}
+### US-REG04 – The registers report shows the item and the followed register
 
 **As a** client
-**I want** the registers report to show the test case execution a register comes from
-**so that** a decision can be read together with the failed execution.
+**I want** the registers report to show the item a register is for and the register it follows
+**so that** a question can be read together with the item it was raised from, and a decision together with the question it answers.
 
 **Domain:** the registers report
 
 **Acceptance criteria**
 
-- Each row keeps the columns the report already returns, and adds the columns in [Report](#report).
-- `REG2025-028-007` and `REG2025-028-008` show `TCEX2025-028-021` and `Gefaald`.
-- A register with no item and no followed register leaves the execution columns empty.
-
+- Each row keeps the columns the report already returns, and adds the item columns and the follows columns in [Report](#report).
+- In the case a register follows multiple other registers, a comma-separated list is used in the column `follows`.
 ---
 
-### US-REG06 – Approving an invoice closes the question {#us-reg06}
+### US-REG05 – The verification and validation reports show the registers
 
 **As a** client
-**I want** approving an invoice to close the question that asked for that approval
-**so that** the invoice and the question show the same answer.
+**I want** the verification report and the validation report to show the registers created from a test case execution
+**so that** the failed execution and the question raised from it are on the same row.
 
-**Domain:** `createFactuur`, `createBeslissing`
+**Domain:** the verification report, the validation report
 
 **Acceptance criteria**
 
-- `createFactuur` creates `REG2025-028-011`. `createBeslissing` on that invoice writes the `factuur` rows of [Creations](#creations) in one transaction.
-- Outcome `goedgekeurd` sets the invoice to `goedgekeurd`. Outcome `refused` leaves it `opgemaakt`.
+- Each execution row keeps the columns the report already returns, and adds the register columns in [Report](#report).
+- An execution with no register created from it leaves those columns empty.
 
 ---
 
-### US-REG07 – Buttons come from the backend {#us-reg07}
+### US-REG06 – Buttons to create a register
 
 **As a** verifier
-**I want** the creation buttons on an item or a register to be the ones the backend returns
-**so that** the screen offers no create the catalogue refuses.
+**I want** the buttons to create a register on the project, on an item, or on a register
+**so that** each screen shows only the registers that subject allows.
 
 **Domain:** `registerCreations`
 
+**Mockup:** [Registers](../../../static/mockups/registers/project.png) · [Question](../../../static/mockups/registers/question.png) · [Invoice](../../../static/mockups/registers/invoice.png)
+
 **Acceptance criteria**
 
-- Opening an item or a register calls `registerCreations`, and the screen shows one button per returned row.
-- A call with no subject returns every create, each with no `FOLLOWS`. A test case execution returns `createVraag`, `createActie`, `createRisico`, and `createLog`.
-- A `vraag`, a `risico`, and a `log` return `createBeslissing` and `createActie`. A `factuur` or `vorderstaat` in `opgemaakt` returns `createBeslissing`. A `beslissing` returns `createActie`.
-- An `actie`, a `factuur` in `goedgekeurd` or `betaald`, and a `vorderstaat` in `goedgekeurd` return an empty list. A create the list did not return is refused.
+- The project shows a button to create a `vraag`, a `beslissing`, an `actie`, a `risico`, a `log`, a `factuur`, and a `vorderstaat`. None of them follows another register.
+- An item shows a button to create a `vraag`, a `beslissing`, an `actie`, a `risico`, and a `log`.
+- Registers of type `vraag`, a `risico`, and `log` show a button to create a `beslissing` and a button to create an `actie`.
+- A register of type `factuur` or`vorderstaat` in `opgemaakt` shows a button to create a `beslissing`. 
+- A `beslissing` shows a button to create an `actie`.
+- A register of type `actie`, `factuur` in `goedgekeurd` or `betaald`, `vorderstaat` in `goedgekeurd` or other registers show no button to create another register.
+- A register the screen did not offer a button for is refused.
+
+---
+
+### US-REG07 – The existing sync writes the Registers list
+
+**As a** client
+**I want** the project site to show the registers
+**so that** a question raised on a failed execution is on the site.
+
+**Domain:** the existing SharePoint sync
+
+**Acceptance criteria**
+
+- **Create workspace** creates a missing register row and overwrites an existing row, matched by the node `id`. The SharePoint row id is stored on the node.
+- The row shows the category, the status, the description, the assignee, `itemPath`, the item it is for, and the register it follows.
+- A status written by closing a register shows on the next sync.
+- A register deleted in VNV leaves its row on the site.
+- An edit of the SharePoint row does not start the sync and is not applied in VNV. The event bridge only captures the event.
+
+---
+
+### US-REG09 – The client reacts in the register web component
+
+TODO
+
+# To Discuss
+- Does another register approves the invoice or vorderstaat as described in [US-REG16 – A decision closes the invoice](#us-reg16--a-decision-closes-the-invoice) and [### US-REG18 – A decision closes the vorderstaat](#us-reg18--a-decision-closes-the-vorderstaat), or does one just change the stauts of the register? Or both? The approach using separate registers has the advantage of tracing who created the invoices, asked for approval, who approved, ... .
+
