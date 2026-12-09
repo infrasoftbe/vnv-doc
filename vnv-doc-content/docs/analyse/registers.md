@@ -1,6 +1,6 @@
 ---
 title: "Registers"
-description: "Every register can stand on its own. A decision can also follow a question, a risk, a log, or an invoice or progress statement that is still drawn up. An action can also follow a question, a decision, a risk, or a log."
+description: "Every register can stand on its own. In the first version any register can follow any other register. Creating one does not change the status of the register it follows, unless the user chooses to close it."
 toc: true
 weight: 127
 ---
@@ -9,18 +9,20 @@ weight: 127
 
 ## Need
 
-A register records something a stakeholder has to pick up: an action, a question, a risk, or a decision. Today it is created from the register form. It belongs to the project through `IS_REGISTER_FOR_PROJECT`. It does not point at the item that caused it, and it does not point at another register. `itemPath` is a text field. It is not a link.
+A register records something a stakeholder has to pick up: an action, a question, a risk, or a decision. Today it is created from the register form. The project links it with `HAS_REGISTER`. The default Registers list links it through a list child: `HAS_CHILD` from the list to the list child, and `HAS_LINK` from the list child to the register. It does not point at the item that caused it, and it does not point at another register. `itemPath` is a text field. It is not a link. A register created on its own can be linked to an item or to another register afterwards.
 
 ### Primary use case
-When a test execution fails, the verifier raises a question for the client, with the execution attached. The same question can be raised from a test case, a requirement, or a file. A later register documents what was decided or what was done. Closing a register closes it together with the registers associated with it.
+When a test execution fails, the verifier raises a question for the client, with the execution attached. The same question can be raised from a test case, a requirement, or a file. A later register documents what was decided or what was done. Creating that register does not change the status of the one it follows. The user chooses whether it closes that register. Closing an action can close the question it follows, when the user chooses that.
 
-A register always belongs to the project, and optionally has a relation with an item of type test case, test case execution, requirement or file.
+A register always belongs to the project, and optionally has a relation with an item of type test case, test case execution, requirement or file. It can also follow another register.
 
 ## Domain
 
 ```mermaid
 classDiagram
   class Project
+  class List
+  class ListChild
   class Register {
     id
     token
@@ -33,14 +35,18 @@ classDiagram
     token
   }
 
-  Register --> "1" Project : IS_REGISTER_FOR_PROJECT
+  Project --> "*" Register : HAS_REGISTER
+  List --> "*" ListChild : HAS_CHILD
+  ListChild --> "1" Register : HAS_LINK
   Register --> "0..1" Item : IS_REGISTER_FOR
   Register --> "*" Register : FOLLOWS
 ```
 
-`Item` is a test case execution, a test case, a requirement, or a file. `IS_REGISTER_FOR` runs from the register to the item it was created from. One register has at most one such edge, to an item of the same project.
+`List` is the default Registers list. `HAS_REGISTER` runs from the project to the register. `HAS_CHILD` runs from that list to a list child. `HAS_LINK` runs from the list child to the register. Every register has these three relations.
 
-`FOLLOWS` runs from the register that is created to the one it follows. The allowed pairs are documented in [On a register](#on-a-register). Following the relation of type `FOLLOWS`, and finally the relation of type `IS_REGISTER_FOR`, reaches the item. 
+`Item` is a test case execution, a test case, a requirement, or a file. `IS_REGISTER_FOR` runs from the register to the item. One register has at most one such edge, to an item of the same project. The edge is written when the register is created from the item, or when an existing register is linked to the item afterwards.
+
+`FOLLOWS` runs from the register to the one it follows. In the first version any category can follow any category. The first version of `registerCreations` on a register returns every register-type button. Creating a register does not change the status of the register it follows. The user chooses whether to close that register, as documented in [On a register](#on-a-register). Following `FOLLOWS`, and finally `IS_REGISTER_FOR`, reaches the item. 
 
 - `FOLLOWS` stays in the same project, does not form a cycle, and does not point at the register itself.
 - It is possible for a register to have no `FOLLOWS` relation (as is the current behaviour).
@@ -71,13 +77,15 @@ flowchart LR
   DEC -->|FOLLOWS| Q
 ```
 
-`createVraag` creates the question. `createBeslissing` creates the decision and closes the question. `createActie` stays `open` until it is set to `dicht`, which closes the question. The execution stays `Gefaald`.
+`createVraag` creates the question. `createBeslissing` creates the decision. The user can choose that the decision closes the question. `createActie` stays `open`. The user can choose that setting it to `dicht` closes the question. The execution stays `Gefaald`.
 
-`REG2025-028-011` is a `factuur` in `opgemaakt`. `createBeslissing` follows it and closes it to `goedgekeurd`.
+`REG2025-028-011` is a `factuur` in `opgemaakt`. `createBeslissing` follows it. The user can choose that the decision closes the invoice to `goedgekeurd`.
 
 ## Operations
 
-Each create assigns a token, links the regiter to the project using the `IS_REGISTER_FOR_PROJECT` relation, sets `register_dt`, and runs in one transaction. Which type of register is allowed for a subject (project, item or other register) is documented in [Creation contexts](#creation-contexts).
+Each create assigns a token, links the project to the register with `HAS_REGISTER`, places the register on the default Registers list with `HAS_CHILD` and `HAS_LINK`, sets `register_dt`, and runs in one transaction.
+
+`linkRegister` links an existing register to an item or to another register. It does not create a register, and it does not change a status. Linking to an item writes `IS_REGISTER_FOR`. Linking to a register writes `FOLLOWS`.
 
 `registersForItem` lists the registers created from one item, and the registers that follow those.
 
@@ -102,7 +110,11 @@ flowchart LR
 
 ### On the project
 
-The register is created and only linked to the project trough a relation of type `IS_REGISTER_FOR_PROJECT`.
+The register is created and linked to the project and to the default Registers list.
+
+- `HAS_REGISTER` runs from the project to the register.
+- `HAS_CHILD` runs from the default Registers list to a new list child.
+- `HAS_LINK` runs from that list child to the register.
 
 | Button | Register it creates |
 |--------|---------------------|
@@ -119,7 +131,7 @@ The register is created and only linked to the project trough a relation of type
 The item is a test case execution, a test case, a requirement, or a file. 
 
 When creating a register from an item:
-- an `IS_REGISTER_FOR_PROJECT` relation is created from the register to the current project.
+- `HAS_REGISTER` runs from the current project to the register. The register is placed on the default Registers list with `HAS_CHILD` and `HAS_LINK`.
 - an `IS_REGISTER_FOR` relation is created from the register to the item.
 
 These four buttons to create the appropriate registers are the same on every such item.
@@ -133,32 +145,25 @@ These four buttons to create the appropriate registers are the same on every suc
 
 ### On a register
 
-Only a decision or an action can be created from another register. 
+The first version can create any register category from any other register. `registerCreations` on a register returns every register-type button.
 
-When creating a decision or action from another register:
-- an `IS_REGISTER_FOR_PROJECT` relation is created from the register to the current project.
-- an `FOLLOWS` relation is created from the new register to the register it is created from.
+When creating a register from another register:
+- `HAS_REGISTER` runs from the current project to the new register. The new register is placed on the default Registers list with `HAS_CHILD` and `HAS_LINK`.
+- a `FOLLOWS` relation is created from the new register to the register it is created from.
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  state "factuur opgemaakt" as factuurOpgemaakt
-  state "vorderstaat opgemaakt" as vorderstaatOpgemaakt
-
-  beslissing --> vraag : FOLLOWS
-  beslissing --> risico : FOLLOWS
-  beslissing --> log : FOLLOWS
-  beslissing --> factuurOpgemaakt : FOLLOWS
-  beslissing --> vorderstaatOpgemaakt : FOLLOWS
-  actie --> vraag : FOLLOWS
-  actie --> beslissing : FOLLOWS
-  actie --> risico : FOLLOWS
-  actie --> log : FOLLOWS
-```
+| Button | Register it creates |
+|--------|---------------------|
+| `createVraag` | `vraag`, `open` |
+| `createBeslissing` | `beslissing`, `definitief` |
+| `createActie` | `actie`, `open` |
+| `createRisico` | `risico`, `open` |
+| `createLog` | `log`, `afgehandeld` |
+| `createFactuur` | `factuur`, `opgemaakt` |
+| `createVorderstaat` | `vorderstaat`, `opgemaakt` |
 
 The description records what was decided or what was done.
 
-Closing a register closes the register and the registers reached by walking `FOLLOWS` in either direction. Each takes the closed status of its category. The item keeps its content.
+Creating the register does not change the status of the register it follows. The user chooses whether that register is closed. The same choice is offered when an action is set to `dicht`. The item keeps its content.
 
 | Category | Closed status |
 |----------|----------------|
@@ -167,10 +172,10 @@ Closing a register closes the register and the registers reached by walking `FOL
 | `beslissing` | `definitief` |
 | `factuur`, `vorderstaat` | `goedgekeurd` |
 
-- A decision is created already closed, so creating it closes the register it follows and the registers associated with that one. 
-- An action stays `open` until its status is set to `dicht`, and that close then closes the registers associated with it.
-
-No button is offered on an `actie`, on a `factuur` that is `goedgekeurd` or `betaald`, on a `vorderstaat` that is `goedgekeurd`, or on an `ongekend` register.
+- When the user chooses to close the followed register, that register takes the closed status of its category. A decision can close the question it follows. A decision can close an invoice in `opgemaakt` to `goedgekeurd`.
+- When the user does not choose that, the followed register keeps its status. A decision is `definitief` and the question stays as it is.
+- An action stays `open`. When the user sets it to `dicht`, the user chooses whether that close also closes the register the action follows. Closing the action can close the question. It does not close that question unless the user chooses it.
+- A register that already has its closed status keeps that status.
 
 ## Report
 
@@ -210,6 +215,27 @@ The client uses a register web component on the project site. It calls the same 
 
 //TODO: Describe the web component and its calls to VNV.
 
+## Import and export
+
+Export writes the loaded project. The package is the workbook and the ZIP. It includes every register.
+
+The registers linked to the project are rows on the sheet `#Itm#Registers`. `itemPath` stays a text field on that row. Import creates `HAS_REGISTER` from that row. It runs from the project to the register. `HAS_REGISTER` is not a row on `#Rel`.
+
+The other relations are rows on `#Rel`.
+
+- `HAS_CHILD` points from the default Registers list at the list child, and `HAS_LINK` points from that list child at the register.
+- `IS_REGISTER_FOR` points at the item, when the register has one. The item is named by its token.
+- `FOLLOWS` points at the register it follows, when it follows one. That register is named by its token.
+
+Import reads the registers from `#Itm#Registers` and creates `HAS_REGISTER` for each of them if the register or relation doesn't exist yet. It reads the other relations from `#Rel` and restores them on the tokens in that project.
+
+- When the package token is the project already open, import merges into that project.
+- When the package token is another project, the import is that project.
+
+A token that `Token.isValid` accepts is kept. A token that fails is replaced by `createAvailableToken`, and the relations use the replacement. A register token that is already in the project is not created again, and no second `HAS_REGISTER` is created. A relation with the same from token, relation type, and to token is not created again. The register keeps the category, the status, the description, and the assignee from the package. The item keeps its content.
+
+A `FOLLOWS` that would cycle, point at the register itself, or point at a register that is not in the project is refused. An `IS_REGISTER_FOR` to a node of another project, or to a node that is not a test case execution, a test case, a requirement, or a file, is refused.
+
 ## User stories
 
 ### US-REG01 – Create a question from an item
@@ -228,17 +254,17 @@ The client uses a register web component on the project site. It calls the same 
 
 - `createVraag` creates a `vraag`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, its description, and, for an execution, its status.
 - The item keeps its `id`, its token, its content, and its status, and lists the question.
-- `createVraag` on a register, and on a node of another project, is refused.
+- `createVraag` on a node of another project is refused.
 
 ---
 
-### US-REG02 – A decision closes the question
+### US-REG02 – The user chooses whether a decision closes the question
 
 **Issue:** [#197](https://github.com/infrasoftbe/vnv-platform/issues/197)
 
 **As a** client
-**I want** my decision to close the question it answers
-**so that** the question closes together with the register that records what was decided or done.
+**I want** to choose whether my decision closes the question it answers
+**so that** the question closes only when I decide that it does.
 
 **Domain:** `createBeslissing`, `createActie`
 
@@ -246,9 +272,9 @@ The client uses a register web component on the project site. It calls the same 
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REGYYYY-XXX-XXX` of type `question` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the question becomes `dicht`.
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `question` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The question stays `open` unless the user chooses to close it. When the user chooses that, the question becomes `dicht`.
 - `createActie` on that question creates an `actie`, `open`. The description records what was done. The question stays `open`.
-- Setting that action to `dicht` closes the action and the registers associated with it. The question becomes `dicht`.
+- Setting that action to `dicht` closes the action. The question stays `open` unless the user chooses to close it as well. When the user chooses that, the question becomes `dicht`.
 - A `FOLLOWS` that would cycle is refused.
 - `createBeslissing` with no register creates a `beslissing` on the project. It follows nothing and writes no other status.
 
@@ -270,7 +296,7 @@ The client uses a register web component on the project site. It calls the same 
 
 - `createActie` creates an `actie`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
 - The item keeps its `id`, its token, its content, and its status, and lists the action.
-- `createActie` on an `actie`, a `factuur`, a `vorderstaat`, an `ongekend` register, and on a node of another project, is refused.
+- `createActie` on a node of another project is refused.
 
 ---
 
@@ -290,25 +316,25 @@ The client uses a register web component on the project site. It calls the same 
 
 - `createRisico` creates a `risico`, `open`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
 - The item keeps its `id`, its token, its content, and its status, and lists the risk.
-- `createRisico` on a register, and on a node of another project, is refused.
+- `createRisico` on a node of another project is refused.
 
 ---
 
-### US-REG12 – A decision closes the risk
+### US-REG12 – The user chooses whether a decision closes the risk
 
 **Issue:** [#206](https://github.com/infrasoftbe/vnv-platform/issues/206)
 
 **As a** client
-**I want** my decision to close the risk it answers
-**so that** the risk closes together with the register that records what was decided or done.
+**I want** to choose whether my decision closes the risk it answers
+**so that** the risk closes only when I decide that it does.
 
 **Domain:** `createBeslissing`, `createActie`
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REGYYYY-XXX-XXX` of type `risk` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the risk becomes `dicht`. The item keeps its content.
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `risk` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The risk stays `open` unless the user chooses to close it. When the user chooses that, the risk becomes `dicht`. The item keeps its content.
 - `createActie` on that risk creates an `actie`, `open`. The description records what was done. The risk stays `open`.
-- Setting that action to `dicht` closes the action and the registers associated with it. The risk becomes `dicht`.
+- Setting that action to `dicht` closes the action. The risk stays `open` unless the user chooses to close it as well. When the user chooses that, the risk becomes `dicht`.
 
 ---
 
@@ -328,7 +354,7 @@ The client uses a register web component on the project site. It calls the same 
 
 - `createLog` creates a `log`, `afgehandeld`. `IS_REGISTER_FOR` points at that item. The register creation form shows the item the register is created for: its token, its type, its name, and, for an execution, its status.
 - The item keeps its `id`, its token, its content, and its status, and lists the log.
-- `createLog` on a register, and on a node of another project, is refused.
+- `createLog` on a node of another project is refused.
 
 ---
 
@@ -344,9 +370,9 @@ The client uses a register web component on the project site. It calls the same 
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REGYYYY-XXX-XXX` of type `log` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The log stays `afgehandeld`.
+- `createBeslissing` on `REGYYYY-XXX-XXX` of type `log` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The log stays `afgehandeld`. Creating the decision does not change it.
 - `createActie` on that log creates an `actie`, `open`. The description records what was done. The log stays `afgehandeld`.
-- Setting that action to `dicht` closes the action and the registers associated with it. The log stays `afgehandeld`.
+- Setting that action to `dicht` closes the action. The log stays `afgehandeld`.
 
 ---
 
@@ -365,17 +391,17 @@ The client uses a register web component on the project site. It calls the same 
 **Acceptance criteria**
 
 - `createFactuur` creates a `factuur`, `opgemaakt`, `REG2025-028-011`. It follows nothing.
-- `createFactuur` on an item, and on a register, is refused.
+- `createFactuur` on an item is refused. In the first version `createFactuur` on a register is allowed.
 
 ---
 
-### US-REG16 – A decision closes the invoice
+### US-REG16 – The user chooses whether a decision closes the invoice
 
 **Issue:** [#216](https://github.com/infrasoftbe/vnv-platform/issues/216)
 
 **As a** client
-**I want** my decision to close the invoice
-**so that** the invoice closes together with the registers associated with it.
+**I want** to choose whether my decision closes the invoice
+**so that** the invoice closes only when I decide that it does.
 
 **Domain:** `createBeslissing`
 
@@ -383,9 +409,8 @@ The client uses a register web component on the project site. It calls the same 
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the invoice becomes `goedgekeurd`.
-- No action is offered.
-- `createBeslissing` on a `factuur` that is `goedgekeurd` or `betaald` is refused.
+- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The invoice stays `opgemaakt` unless the user chooses to close it. When the user chooses that, the invoice becomes `goedgekeurd`.
+- The first version also offers the other register-type buttons on that invoice.
 
 ---
 
@@ -404,25 +429,24 @@ The client uses a register web component on the project site. It calls the same 
 **Acceptance criteria**
 
 - `createVorderstaat` creates a `vorderstaat`, `opgemaakt`, `REGYYYY-XXX-XXX`. It follows nothing.
-- `createVorderstaat` on an item, and on a register, is refused.
+- `createVorderstaat` on an item is refused. In the first version `createVorderstaat` on a register is allowed.
 
 ---
 
-### US-REG18 – A decision closes the vorderstaat
+### US-REG18 – The user chooses whether a decision closes the vorderstaat
 
 **Issue:** [#222](https://github.com/infrasoftbe/vnv-platform/issues/222)
 
 **As a** client
-**I want** my decision to close the `vorderstaat`
-**so that** the progress statement closes together with the registers associated with it.
+**I want** to choose whether my decision closes the `vorderstaat`
+**so that** the progress statement closes only when I decide that it does.
 
 **Domain:** `createBeslissing`
 
 **Acceptance criteria**
 
-- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`, so the progress statement becomes `goedgekeurd`.
-- No action is offered.
-- `createBeslissing` on a `vorderstaat` that is `goedgekeurd` is refused.
+- `createBeslissing` on `REGYYYY-XXX-XXX` creates `REGYYYY-ZZZ-ZZZ`. The description records what was decided. The decision is `definitief`. The progress statement stays `opgemaakt` unless the user chooses to close it. When the user chooses that, the progress statement becomes `goedgekeurd`.
+- The first version also offers the other register-type buttons on that progress statement.
 
 ---
 
@@ -438,8 +462,8 @@ The client uses a register web component on the project site. It calls the same 
 
 **Acceptance criteria**
 
-- `createActie` on `REGYYYY-XXX-XXX` of type `decision` creates an `actie`, `open`. The description records what was done. The decision stays `definitief`.
-- Setting that action to `dicht` closes the action and the registers associated with it. The decision stays `definitief`.
+- `createActie` on `REGYYYY-XXX-XXX` of type `decision` creates an `actie`, `open`. The description records what was done. The decision stays `definitief`. Creating the action does not change it.
+- Setting that action to `dicht` closes the action. The decision stays `definitief`.
 
 ---
 
@@ -501,7 +525,7 @@ The client uses a register web component on the project site. It calls the same 
 
 **As a** verifier
 **I want** the buttons to create a register on the project, on an item, or on a register
-**so that** each screen shows only the registers that subject allows.
+**so that** the project and an item show only the registers that subject allows, and a register shows every register type in the first version.
 
 **Domain:** `registerCreations`
 
@@ -511,11 +535,26 @@ The client uses a register web component on the project site. It calls the same 
 
 - The project shows a button to create a `vraag`, a `beslissing`, an `actie`, a `risico`, a `log`, a `factuur`, and a `vorderstaat`. None of them follows another register.
 - An item shows a button to create a `vraag`, a `beslissing`, an `actie`, a `risico`, and a `log`.
-- Registers of type `vraag`, a `risico`, and `log` show a button to create a `beslissing` and a button to create an `actie`.
-- A register of type `factuur` or`vorderstaat` in `opgemaakt` shows a button to create a `beslissing`. 
-- A `beslissing` shows a button to create an `actie`.
-- A register of type `actie`, `factuur` in `goedgekeurd` or `betaald`, `vorderstaat` in `goedgekeurd` or other registers show no button to create another register.
+- The first version of `registerCreations` on a register returns every register-type button: a `vraag`, a `beslissing`, an `actie`, a `risico`, a `log`, a `factuur`, and a `vorderstaat`. Any category can be created from any category.
 - A register the screen did not offer a button for is refused.
+
+---
+
+### US-REG22 – Link a register afterwards
+
+**As a** verifier
+**I want** to link an existing register to an item or to another register
+**so that** a register created on the project can later be attached to the item it concerns, or follow a register that already exists.
+
+**Domain:** `linkRegister`
+
+**Acceptance criteria**
+
+- Linking a register to an item creates `IS_REGISTER_FOR` from the register to that item. The item is a test case execution, a test case, a requirement, or a file, in the same project. The register keeps its category and its status.
+- One register has at most one `IS_REGISTER_FOR`. A second item is refused.
+- Linking a register to another register creates `FOLLOWS` from this register to that one. The other register is in the same project. A link to itself, or a link that would cycle, is refused.
+- The link does not change the status of either register.
+- `HAS_REGISTER`, `HAS_CHILD`, and `HAS_LINK` stay as they are.
 
 ---
 
@@ -545,6 +584,48 @@ The client uses a register web component on the project site. It calls the same 
 
 TODO
 
-# To Discuss
-- Does another register approves the invoice or vorderstaat as described in [US-REG16 – A decision closes the invoice](#us-reg16--a-decision-closes-the-invoice) and [### US-REG18 – A decision closes the vorderstaat](#us-reg18--a-decision-closes-the-vorderstaat), or does one just change the stauts of the register? Or both? The approach using separate registers has the advantage of tracing who created the invoices, asked for approval, who approved, ... .
+---
 
+### US-REG20 – Export writes the chain
+
+**As a** verifier
+**I want** the export to write each register on `#Itm#Registers`, and `HAS_CHILD`, `HAS_LINK`, `IS_REGISTER_FOR`, and `FOLLOWS` on `#Rel`
+**so that** the chain is exported with the project.
+
+**Domain:** export
+
+**Acceptance criteria**
+
+- Every register linked to the project is a row on `#Itm#Registers`, with its category, status, description, and assignee.
+- `HAS_REGISTER` is not a row on `#Rel`. Import creates it from the `#Itm#Registers` row. It runs from the project to the register.
+- `HAS_CHILD`, `HAS_LINK`, `IS_REGISTER_FOR`, and `FOLLOWS` are rows on `#Rel`.
+- A register that is on the default Registers list has `HAS_CHILD` and `HAS_LINK` on `#Rel`.
+- A register that is for an item has `IS_REGISTER_FOR` pointing at that item's token in `#Rel`.
+- A register that follows another has `FOLLOWS` pointing at that register's token in `#Rel`.
+- `itemPath` stays a text field on the `#Itm#Registers` row.
+- A register with no item and no followed register is in the package. It follows nothing and has no item.
+
+---
+
+### US-REG21 – Import restores the chain
+
+**As a** verifier
+**I want** a restore to write the registers and their relations back as they were
+**so that** the imported project shows the same chain.
+
+**Domain:** import
+
+**Acceptance criteria**
+
+- Import reads the registers from `#Itm#Registers` and creates `HAS_REGISTER` for each new register. It runs from the project to the register. It writes every register into that project, with the category, status, description, and assignee from the package.
+- A register token that `Token.isValid` accepts is kept. A token that fails is replaced by `createAvailableToken`. The relations use the replacement.
+- A register token that is already in the project is not created again. The existing register stays, and no second `HAS_REGISTER` is created.
+- `HAS_CHILD`, `HAS_LINK`, `IS_REGISTER_FOR`, and `FOLLOWS` are restored from `#Rel`. `IS_REGISTER_FOR` points at the imported item's token. `FOLLOWS` points at the imported register's token.
+- A relation with the same from token, relation type, and to token is not created again. The existing relation stays.
+- The register keeps the status from the package. The item keeps its content and its status.
+- A `FOLLOWS` that would cycle, point at the register itself, or point at a register that is not in the project is refused.
+- An `IS_REGISTER_FOR` to a node of another project, or to a node that is not a test case execution, a test case, a requirement, or a file, is refused.
+- A register with no item and no followed register is imported on the project. It follows nothing and has no item.
+
+# To Discuss
+- Impact on test assistant Dirk.
